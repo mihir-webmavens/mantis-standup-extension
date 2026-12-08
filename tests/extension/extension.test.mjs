@@ -13,7 +13,7 @@ import { findExtensionChromium, launch, sleep } from '../helpers/browser.mjs';
 import { fakeStandupServer } from '../helpers/background.mjs';
 
 const REPO = path.resolve(fileURLToPath(new URL('../../', import.meta.url)));
-const EXTENSION_FILES = ['manifest.json', 'background.js', 'content.js', 'button-styles.js', 'mantis-ai.js', 'mantis-header.css', 'mantis-header.js', 'header-layout.js', 'themes.js', 'mantis-theme.js', 'playground-events.js', 'playground.js', 'native-host', 'popup.html', 'popup.js', 'popup.css', 'preview.html', 'preview.css', 'preview.js', 'themes.html', 'themes.css', 'themes-gallery.js', 'insights.html', 'insights.css', 'insights.js', 'icons'];
+const EXTENSION_FILES = ['manifest.json', 'background.js', 'content.js', 'button-styles.js', 'mantis-ai.js', 'mantis-header.css', 'mantis-header.js', 'header-layout.js', 'themes.js', 'mantis-theme.js', 'my-work-empty.js', 'playground-events.js', 'playground.js', 'native-host', 'popup.html', 'popup.js', 'popup.css', 'preview.html', 'preview.css', 'preview.js', 'themes.html', 'themes.css', 'themes-gallery.js', 'insights.html', 'insights.css', 'insights.js', 'icons'];
 const chromium = findExtensionChromium();
 const MANTIS_PAGE = '<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;height:100vh"><h1>Mantis</h1><div><span>Priority</span><span>High</span></div></body></html>';
 
