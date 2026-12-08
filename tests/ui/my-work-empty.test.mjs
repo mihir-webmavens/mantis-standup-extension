@@ -36,6 +36,7 @@ const state = `(() => {
   return {
     card: !!card,
     message: card?.shadowRoot.querySelector('.message').textContent || null,
+    art: card?.shadowRoot.querySelector('svg').getAttribute('aria-label') || null,
     link: card?.shadowRoot.querySelector('.more').href || null,
     boxHidden: box ? getComputedStyle(box).display === 'none' : null,
     headingVisible: getComputedStyle(document.querySelector('h1')).display !== 'none',
@@ -50,6 +51,12 @@ describe('Pick', () => {
   test('has a large set of distinct messages', () => {
     assert.ok(MyWorkCalm.MESSAGES.length >= 60);
     assert.equal(new Set(MyWorkCalm.MESSAGES).size, MyWorkCalm.MESSAGES.length);
+  });
+
+  test('has several distinct illustrations', () => {
+    assert.ok(MyWorkCalm.ILLUSTRATIONS.length >= 6);
+    const labels = MyWorkCalm.ILLUSTRATIONS.map((it, i) => (MyWorkCalm.svg(i).match(/aria-label="([^"]+)"/) || [])[1]);
+    assert.equal(new Set(labels).size, labels.length);
   });
 
   test('never repeats the recent messages', () => {
@@ -82,29 +89,32 @@ describe('My Work empty state', { skip: !chromePath && 'no Chrome/Chromium found
     await page.close();
   });
 
-  test('a different message on each reload', async () => {
+  test('a different message and illustration on each reload', async () => {
     const page = await browser.open('https://projects.webmavens.dev/my-work', { routes });
-    const seen = [await page.eval(state).then((r) => r.message)];
+    const seen = [await page.eval(state)];
     for (let n = 0; n < 5; n++) {
       const loaded = page.waitFor('Page.loadEventFired');
       await page.send('Page.reload');
       await loaded;
-      seen.push((await page.eval(state)).message);
+      seen.push(await page.eval(state));
     }
-    assert.equal(new Set(seen).size, seen.length, `repeated: ${seen.join(' | ')}`);
+    const messages = seen.map((r) => r.message);
+    assert.equal(new Set(messages).size, messages.length, `repeated: ${messages.join(' | ')}`);
+    // Never the same picture as either of the two before it.
+    seen.forEach((r, i) => assert.ok(i < 1 || (r.art !== seen[i - 1].art && (i < 2 || r.art !== seen[i - 2].art)), seen.map((x) => x.art).join(' | ')));
     await page.close();
   });
 
-  test('comes back with the same message after a redraw, and goes when tickets appear', async () => {
+  test('comes back with the same message and picture after a redraw, and goes when tickets appear', async () => {
     const page = await browser.open('https://projects.webmavens.dev/my-work', { routes });
-    const first = (await page.eval(state)).message;
+    const before = await page.eval(state);
     await page.eval(`(async () => {
       document.querySelector('msq-my-work-calm').remove();
       document.querySelector('.empty').removeAttribute('data-msq-calm-hidden');
       await new Promise((r) => setTimeout(r, 50));
     })()`);
     const redrawn = await page.eval(state);
-    assert.deepEqual([redrawn.card, redrawn.boxHidden, redrawn.message], [true, true, first]);
+    assert.deepEqual([redrawn.card, redrawn.boxHidden, redrawn.message, redrawn.art], [true, true, before.message, before.art]);
     await page.eval(`(async () => {
       document.querySelector('.empty').outerHTML = '<ul><li>#2 New ticket</li></ul>';
       await new Promise((r) => setTimeout(r, 50));
