@@ -143,6 +143,50 @@ describe('MantisAI panel', { skip: !chromePath && 'no Chrome/Chromium found (set
     await page.close();
   });
 
+  test('↑/↓ recall sent prompts like a terminal without sending or blocking the caret', async () => {
+    const page = await openMantis('tickets/123');
+    const r = await run(page, async () => {
+      const ai = T.ai(), out = {};
+      ai.querySelector('.edge-tab').click(); await T.wait(50);
+      const input = ai.querySelector('textarea');
+      const key = (k, extra = {}) => {
+        const e = new KeyboardEvent('keydown', { key: k, bubbles: true, composed: true, cancelable: true, ...extra });
+        input.dispatchEvent(e);
+        return e.defaultPrevented;
+      };
+      const type = (text) => { input.value = text; input.dispatchEvent(new Event('input')); };
+      out.emptyHistoryUp = key('ArrowUp');
+      for (const p of ['first', 'second\nline two', 'third']) { type(p); key('Enter'); await T.wait(250); }
+      const sent = T.aiPorts.length;
+      out.up1 = [key('ArrowUp'), input.value];
+      // A recalled multi-line prompt: ↑ from its last line moves the caret, from its first line goes older.
+      out.up2 = [key('ArrowUp'), input.value];
+      out.midLine = key('ArrowUp');
+      input.setSelectionRange(0, 0);
+      out.up3 = [key('ArrowUp'), input.value];
+      out.oldest = [key('ArrowUp'), input.value];
+      out.down = [key('ArrowDown'), input.value, key('ArrowDown'), input.value, key('ArrowDown'), input.value];
+      out.sendEnabled = !ai.querySelector('.send').disabled;
+      out.pastNewest = [key('ArrowDown'), input.value];
+      out.belowEmpty = key('ArrowDown');
+      // Typing over a recalled prompt keeps the edit; arrows then move the caret normally.
+      key('ArrowUp'); type('third, edited');
+      out.edited = [key('ArrowUp'), key('ArrowDown'), input.value];
+      out.withModifier = (() => { type(''); return key('ArrowUp', { shiftKey: true }); })();
+      out.noResend = T.aiPorts.length === sent;
+      return out;
+    });
+    assert.deepEqual(r, {
+      emptyHistoryUp: false,
+      up1: [true, 'third'], up2: [true, 'second\nline two'], midLine: false,
+      up3: [true, 'first'], oldest: [true, 'first'],
+      down: [true, 'second\nline two', true, 'third', true, ''], sendEnabled: false,
+      pastNewest: [false, ''], belowEmpty: false,
+      edited: [false, false, 'third, edited'], withModifier: false, noResend: true,
+    });
+    await page.close();
+  });
+
   test('ticket content can be left out', async () => {
     const page = await openMantis('tickets/123');
     const context = await run(page, async () => {

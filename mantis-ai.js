@@ -307,6 +307,11 @@ const MantisAI = (() => {
   const streams = new Map(); // chat key -> { port, message } while a reply streams
   let includeContext = true;
   let renderQueued = false;
+  // Prompts typed and sent on this page, oldest first, for ↑/↓ recall like a
+  // terminal. historyIndex is the entry shown in the box, or -1 when none is.
+  const PROMPT_HISTORY_MAX = 100;
+  const promptHistory = [];
+  let historyIndex = -1;
 
   // ---------- conversations ----------
 
@@ -437,6 +442,7 @@ const MantisAI = (() => {
       renderContextChip();
     });
     ui.input.addEventListener('input', () => {
+      historyIndex = -1; // typing over a recalled prompt keeps it as the new draft
       autosize();
       renderSendButton();
     });
@@ -444,7 +450,10 @@ const MantisAI = (() => {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
         e.preventDefault();
         if (!streams.has(chat.key)) sendFromInput();
+        return;
       }
+      const plain = !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && !e.isComposing;
+      if (plain && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && recallPrompt(e.key === 'ArrowUp' ? -1 : 1)) e.preventDefault();
     });
     // Keys stay away from Mantis's own shortcuts; Esc stops a reply, then closes.
     ui.drawer.addEventListener('keydown', (e) => {
@@ -733,8 +742,42 @@ const MantisAI = (() => {
     const text = ui.input.value.trim();
     if (!text) return;
     ui.input.value = '';
+    historyIndex = -1;
     autosize();
+    if (promptHistory[promptHistory.length - 1] !== text) {
+      promptHistory.push(text);
+      if (promptHistory.length > PROMPT_HISTORY_MAX) promptHistory.shift();
+    }
     send(text);
+  }
+
+  // ↑ (step -1) / ↓ (step 1) through sent prompts. Only acts when the box is empty
+  // or still shows an untouched recalled prompt, and the caret is on its first
+  // line (↑) or last line (↓); otherwise the arrow moves the caret as usual.
+  // Returns true when it changed the box.
+  function recallPrompt(step) {
+    const input = ui.input;
+    const value = input.value;
+    const recalled = historyIndex !== -1 && value === promptHistory[historyIndex];
+    if (value && !recalled) return false;
+    if (input.selectionStart !== input.selectionEnd) return false;
+    const caret = input.selectionStart;
+    if (step < 0 ? caret > 0 && value.lastIndexOf('\n', caret - 1) !== -1 : value.indexOf('\n', caret) !== -1) return false;
+    if (!promptHistory.length) return false;
+    let next;
+    if (step < 0) {
+      if (historyIndex === 0) return true; // already at the oldest; keep it
+      next = historyIndex === -1 ? promptHistory.length - 1 : historyIndex - 1;
+    } else {
+      if (historyIndex === -1) return false; // nothing newer than an empty box
+      next = historyIndex + 1 < promptHistory.length ? historyIndex + 1 : -1;
+    }
+    historyIndex = next;
+    input.value = next === -1 ? '' : promptHistory[next];
+    input.setSelectionRange(input.value.length, input.value.length);
+    autosize();
+    renderSendButton();
+    return true;
   }
 
   function send(text) {
